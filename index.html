@@ -1,0 +1,2548 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Triples — CV Parsing & Job Recommendation</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Libraries (non-module) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.7.1/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b1020;
+      --panel:rgba(255,255,255,.06);
+      --panel2:rgba(255,255,255,.08);
+      --stroke:rgba(255,255,255,.10);
+
+      --ink:#eaf0ff;
+      --muted:rgba(234,240,255,.72);
+      --muted2:rgba(234,240,255,.58);
+
+      --gold:#d4af37;
+      --gold2:#b9911b;
+
+      --ok:#38c172;
+      --warn:#f6c343;
+      --bad:#ff6b6b;
+
+      --shadow: 0 12px 40px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family:Montserrat,system-ui,-apple-system,Segoe UI,Roboto,Arial;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(212,175,55,.25), transparent 60%),
+        radial-gradient(900px 500px at 90% 0%, rgba(37,99,235,.25), transparent 60%),
+        radial-gradient(900px 700px at 50% 100%, rgba(99,102,241,.20), transparent 60%),
+        linear-gradient(180deg, #070a14, #0b1020 60%, #070a14);
+    }
+
+    .wrap{
+      max-width: 1240px;
+      margin: 24px auto 64px;
+      padding: 0 16px;
+    }
+
+    .topbar{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:14px;
+      margin-bottom:16px;
+    }
+    .brand{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+    .brand .title{
+      font-weight:900;
+      letter-spacing:.4px;
+      font-size:22px;
+      line-height:1.15;
+    }
+    .brand .subtitle{
+      color:var(--muted);
+      font-size:12px;
+      line-height:1.4;
+    }
+    .pills{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      justify-content:flex-end;
+    }
+    .pill{
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      border:1px solid var(--stroke);
+      padding:8px 10px;
+      border-radius:999px;
+      font-size:12px;
+      color:var(--muted);
+      box-shadow: 0 8px 24px rgba(0,0,0,.22);
+      white-space:nowrap;
+    }
+    .pill b{ color:var(--ink); }
+    .ok{ color:var(--ok) !important; }
+    .warn{ color:var(--warn) !important; }
+    .bad{ color:var(--bad) !important; }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:14px;
+    }
+    @media (max-width: 980px){
+      .grid{ grid-template-columns:1fr; }
+      .pills{ justify-content:flex-start; }
+    }
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.05));
+      border:1px solid var(--stroke);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    .cardHead{
+      padding:14px 14px 10px;
+      border-bottom:1px solid var(--stroke);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+    .cardHead .h{
+      font-weight:800;
+      font-size:13px;
+      letter-spacing:.3px;
+      text-transform:uppercase;
+      color:rgba(234,240,255,.92);
+    }
+    .cardHead .hint{
+      font-size:12px;
+      color:var(--muted2);
+    }
+    .cardBody{ padding:14px; }
+
+    .row{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    .row > *{ flex: 0 0 auto; }
+
+    .btn{
+      appearance:none;
+      border:none;
+      cursor:pointer;
+      padding:10px 12px;
+      border-radius:12px;
+      font-weight:700;
+      font-size:12px;
+      letter-spacing:.2px;
+      color:#101522;
+      background: linear-gradient(180deg, #f3d57a, #d4af37);
+      box-shadow: 0 12px 22px rgba(212,175,55,.18);
+      transition: transform .08s ease, filter .12s ease, opacity .12s ease;
+      user-select:none;
+    }
+    .btn:hover{ filter: brightness(1.02); }
+    .btn:active{ transform: translateY(1px); }
+    .btn:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+      filter: grayscale(.25);
+    }
+    .btn.secondary{
+      color:rgba(234,240,255,.9);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      border:1px solid var(--stroke);
+      box-shadow:none;
+    }
+    .btn.danger{
+      color:rgba(255,255,255,.9);
+      background: linear-gradient(180deg, rgba(255,107,107,.35), rgba(255,107,107,.18));
+      border:1px solid rgba(255,107,107,.35);
+      box-shadow:none;
+    }
+
+    input[type="file"]{
+      width: 100%;
+      padding:10px;
+      border-radius:12px;
+      border:1px dashed rgba(255,255,255,.18);
+      background: rgba(0,0,0,.20);
+      color:var(--muted);
+    }
+
+    .toggle{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 10px;
+      border-radius:12px;
+      border:1px solid var(--stroke);
+      background: rgba(0,0,0,.20);
+      color:var(--muted);
+      font-size:12px;
+    }
+    .toggle input{ transform: translateY(1px); }
+
+    .controlsGrid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px;
+      margin-top:10px;
+    }
+    @media (max-width: 520px){
+      .controlsGrid{ grid-template-columns:1fr; }
+    }
+
+    label.lbl{
+      display:block;
+      font-size:11px;
+      color:var(--muted2);
+      margin:2px 0 6px;
+      letter-spacing:.2px;
+    }
+    input.inp, select.sel, textarea.ta{
+      width:100%;
+      border-radius:12px;
+      border:1px solid var(--stroke);
+      background: rgba(0,0,0,.20);
+      color:rgba(234,240,255,.92);
+      padding:10px 10px;
+      font-size:12px;
+      outline:none;
+    }
+    textarea.ta{
+      min-height:120px;
+      resize: vertical;
+      line-height:1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size:11px;
+      color: rgba(234,240,255,.90);
+    }
+    .smallNote{
+      margin-top:8px;
+      font-size:12px;
+      color:var(--muted2);
+      line-height:1.5;
+    }
+
+    .split{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px;
+      margin-top:10px;
+    }
+    @media (max-width: 520px){ .split{ grid-template-columns:1fr; } }
+
+    .box{
+      border:1px solid var(--stroke);
+      border-radius:14px;
+      background: rgba(0,0,0,.20);
+      padding:12px;
+      margin-top:10px;
+    }
+    .boxTitle{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom:8px;
+    }
+    .boxTitle .t{
+      font-weight:800;
+      font-size:12px;
+      letter-spacing:.3px;
+    }
+    .tagRow{ display:flex; gap:8px; flex-wrap:wrap; }
+    .tag{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:6px 8px;
+      border-radius:999px;
+      font-size:11px;
+      color:rgba(234,240,255,.86);
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+    }
+
+    .bar{
+      height:10px;
+      border-radius:999px;
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.10);
+      overflow:hidden;
+    }
+    .bar > div{
+      height:100%;
+      width:0%;
+      background: linear-gradient(90deg, rgba(212,175,55,.95), rgba(37,99,235,.75));
+      border-radius:999px;
+      transition: width .25s ease;
+    }
+
+    .notice{
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid rgba(255,107,107,.25);
+      background: rgba(255,107,107,.10);
+      color: rgba(255,235,235,.92);
+      line-height:1.55;
+      font-size:12px;
+      margin-top:10px;
+    }
+
+    .hint{
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid rgba(246,195,67,.22);
+      background: rgba(246,195,67,.10);
+      color: rgba(255,248,230,.90);
+      line-height:1.55;
+      font-size:12px;
+      margin-top:10px;
+    }
+
+    /* Results */
+    .results{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      margin-top:10px;
+    }
+    .jobTop{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .jobTitle{
+      font-weight:900;
+      font-size:13px;
+      line-height:1.2;
+    }
+    .jobMeta{
+      font-size:11px;
+      color:var(--muted2);
+      line-height:1.4;
+      margin-top:4px;
+    }
+    .score{
+      font-weight:900;
+      font-size:14px;
+      color: rgba(255,255,255,.95);
+      background: rgba(0,0,0,.24);
+      border:1px solid rgba(255,255,255,.10);
+      padding:8px 10px;
+      border-radius:12px;
+      white-space:nowrap;
+    }
+    ul.reason{
+      margin:10px 0 0;
+      padding:0 0 0 18px;
+      color:rgba(234,240,255,.88);
+      font-size:12px;
+      line-height:1.55;
+    }
+    ul.reason li{ margin:5px 0; }
+
+    /* Left insight panel */
+    .insRow{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-top:10px;
+    }
+    .metric{
+      flex:1 1 auto;
+      min-width: 160px;
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.22);
+    }
+    .metric .k{
+      font-size:11px;
+      color:var(--muted2);
+      margin-bottom:6px;
+    }
+    .metric .v{
+      font-weight:900;
+      font-size:20px;
+      letter-spacing:.2px;
+    }
+
+    /* Top 5 cards */
+    .rankRow{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .rankTitle{
+      font-weight:900;
+      font-size:13px;
+      line-height:1.2;
+    }
+    .rankMeta{
+      font-size:11px;
+      color:var(--muted2);
+      margin-top:4px;
+      line-height:1.4;
+    }
+    .tinyScore{
+      padding:6px 8px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.22);
+      font-weight:900;
+      font-size:12px;
+      white-space:nowrap;
+    }
+
+    /* Skeleton */
+    .skel{
+      display:none;
+      margin-top:10px;
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.22);
+    }
+    .shimmer{
+      height:12px;
+      border-radius:10px;
+      background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.14), rgba(255,255,255,.06));
+      background-size:200% 100%;
+      animation: sh 1.2s ease-in-out infinite;
+      margin:8px 0;
+    }
+    @keyframes sh{
+      0%{ background-position: 0% 0; }
+      100%{ background-position: 200% 0; }
+    }
+
+    /* Story summary */
+    .storyCard{
+      margin-top:10px;
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.22);
+    }
+    .storyHead{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom:8px;
+    }
+    .storyTitle{
+      font-weight:900;
+      font-size:13px;
+      margin:10px 0 6px;
+    }
+    .storySub{
+      font-size:11px;
+      color:var(--muted2);
+      line-height:1.4;
+      margin-top:4px;
+    }
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      font-weight:800;
+      font-size:11px;
+      white-space:nowrap;
+    }
+    .badge.ok{ border-color: rgba(56,193,114,.35); background: rgba(56,193,114,.12); }
+    .badge.warn{ border-color: rgba(246,195,67,.35); background: rgba(246,195,67,.12); }
+    .sep{
+      height:1px;
+      background: rgba(255,255,255,.10);
+      margin:12px 0;
+    }
+    ul.storyBullets{
+      margin:0;
+      padding:0 0 0 18px;
+      color:rgba(234,240,255,.90);
+      font-size:12px;
+      line-height:1.55;
+    }
+    ul.storyBullets li{ margin:5px 0; }
+
+    /* Modal */
+    .modalBack{
+      position:fixed;
+      inset:0;
+      background: rgba(0,0,0,.55);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+      z-index:50;
+    }
+    .modal{
+      width:min(720px, 96vw);
+      border-radius:18px;
+      border:1px solid rgba(255,255,255,.12);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      box-shadow: 0 18px 60px rgba(0,0,0,.45);
+      overflow:hidden;
+    }
+    .modalH{
+      padding:14px 14px 10px;
+      border-bottom:1px solid rgba(255,255,255,.10);
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .modalH .t{
+      font-weight:900;
+      font-size:14px;
+      letter-spacing:.2px;
+    }
+    .modalH .s{
+      font-size:12px;
+      color:var(--muted2);
+      margin-top:4px;
+      line-height:1.5;
+    }
+    .modalB{ padding:14px; color:rgba(234,240,255,.90); font-size:12px; line-height:1.7; }
+    .modalF{
+      padding:12px 14px;
+      border-top:1px solid rgba(255,255,255,.10);
+      display:flex;
+      gap:10px;
+      justify-content:flex-end;
+      flex-wrap:wrap;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <div class="title">Triples — CV Parsing & Job Recommendation</div>
+        <div class="subtitle">
+          Parse CV PDF/DOCX → validasi “Nama + Nomor HP” → insight + top-5 (experience-first) + rekomendasi job dari Jobs CSV.
+        </div>
+      </div>
+
+      <div class="pills">
+        <div class="pill" id="statusPill">Status: <b class="warn">loading…</b></div>
+        <div class="pill" id="jobCountPill">Jobs: <b>0</b></div>
+        <div class="pill" id="ocrPill">OCR: <b class="warn">off</b></div>
+        <div class="pill" id="insPill">CV: <b class="warn">belum</b></div>
+        <div class="pill" id="cvTopPill">Top 5: <b class="warn">-</b></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT: CV Parsing -->
+      <div class="card">
+        <div class="cardHead">
+          <div>
+            <div class="h">CV PARSING SYSTEM</div>
+            <div class="hint">Upload → Parse → Auto insights + Top 5 (experience-first)</div>
+          </div>
+          <div class="row">
+            <button class="btn secondary" id="btnReloadJobs" type="button">Reload Jobs CSV</button>
+          </div>
+        </div>
+
+        <div class="cardBody">
+          <input id="fileInput" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+
+          <div class="row" style="margin-top:10px">
+            <label class="toggle" title="Aktifkan jika CV berupa scan/foto yang teksnya tidak terbaca PDF extract.">
+              <input id="ocrMode" type="checkbox" />
+              OCR Mode (scan/foto)
+            </label>
+
+            <button class="btn" id="btnParse" type="button" disabled>Parse Dokumen</button>
+            <button class="btn secondary" id="btnAutofill" type="button" disabled>Auto-Fill Critical Points</button>
+            <button class="btn danger" id="btnClear" type="button" disabled>Clear</button>
+          </div>
+
+          <div class="skel" id="skel">
+            <div class="shimmer"></div>
+            <div class="shimmer" style="width:82%"></div>
+            <div class="shimmer" style="width:65%"></div>
+          </div>
+
+          <div class="box" style="margin-top:12px">
+            <div class="boxTitle">
+              <div class="t">CV Parsing Result</div>
+              <div class="tagRow" id="insightTags">
+                <span class="tag">Belum ada insight (parse CV dulu)</span>
+              </div>
+            </div>
+
+            <div class="insRow">
+              <div class="metric">
+                <div class="k">CV Parsing Score</div>
+                <div class="v" id="insightScore">—</div>
+              </div>
+              <div class="metric">
+                <div class="k">Catatan</div>
+                <div class="v" style="font-size:12px; font-weight:700; color:rgba(234,240,255,.88)">
+                  Valid jika terdeteksi <span class="warn">Nama</span> + <span class="warn">Nomor HP</span>.
+                </div>
+              </div>
+            </div>
+
+            <div class="smallNote" id="insightRaw"></div>
+          </div>
+
+          <div class="box">
+            <div class="boxTitle">
+              <div class="t">Top 5 Candidate Suitability (Experience-First)</div>
+              <div class="hint">Saran role general (AI generated) berdasarkan pengalaman & keyword</div>
+            </div>
+
+            <div class="skel" id="skelInsight" style="display:none">
+              <div class="shimmer"></div>
+              <div class="shimmer" style="width:82%"></div>
+              <div class="shimmer" style="width:65%"></div>
+            </div>
+
+            <div class="results" id="cvTopResults"></div>
+          </div>
+
+          <div class="box">
+            <div class="boxTitle">
+              <div class="t">Story Summary</div>
+              <div class="hint">Ringkasan recruiter-grade</div>
+            </div>
+            <div id="storySummary"></div>
+          </div>
+
+          <label class="lbl" style="margin-top:12px">Raw extracted text (untuk pengecekan)</label>
+          <textarea class="ta" id="cvText" placeholder="Hasil parse akan muncul di sini..." spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <!-- RIGHT: Critical Points + Job Recommendation -->
+      <div class="card">
+        <div class="cardHead">
+          <div>
+            <div class="h">JOB RECOMMENDATION</div>
+            <div class="hint">Pilih Area + Job Parent → (opsional) Job → input critical points → Generate Top 5</div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnRecommend" type="button" disabled>Generate Top 5</button>
+          </div>
+        </div>
+
+        <div class="cardBody">
+          <div class="controlsGrid">
+            <div>
+              <label class="lbl">Usia (optional)</label>
+              <input class="inp" id="age" type="number" min="15" max="70" placeholder="Contoh: 25" />
+            </div>
+            <div>
+              <label class="lbl">Pendidikan (optional)</label>
+              <select class="sel" id="edu">
+                <option value="">— pilih —</option>
+                <option>SMA</option>
+                <option>SMK</option>
+                <option>D1</option>
+                <option>D2</option>
+                <option>D3</option>
+                <option>D4</option>
+                <option>S1</option>
+                <option>S2</option>
+                <option>S3</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="lbl">Area (wajib)</label>
+              <select class="sel" id="areaSel">
+                <option value="">— loading area —</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="lbl">Job Parent (wajib)</label>
+              <select class="sel" id="parentSel" disabled>
+                <option value="">— pilih area dulu —</option>
+              </select>
+            </div>
+
+            <div style="grid-column:1/-1">
+              <label class="lbl">Nama Job (optional)</label>
+              <select class="sel" id="jobSel" disabled>
+                <option value="">— semua job di parent ini —</option>
+              </select>
+            </div>
+
+            <div style="grid-column:1/-1">
+              <label class="lbl">Skill / Spesialisasi (max 5, pisah koma)</label>
+              <input class="inp" id="spec" type="text" placeholder="Contoh: excel, customer service, sales, crm, negotiation" />
+              <div class="smallNote">Jika Anda input lebih dari 5, sistem pakai 5 pertama.</div>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="boxTitle">
+              <div class="t">Output</div>
+              <div class="hint">Hasil akan tampil di bawah</div>
+            </div>
+            <div class="results" id="results"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modalBack" id="modalBack" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal">
+      <div class="modalH">
+        <div>
+          <div class="t" id="modalTitle">Perhatian</div>
+          <div class="s" id="modalSub">Validasi dokumen gagal</div>
+        </div>
+        <button class="btn secondary" id="modalCloseBtn" type="button">Tutup</button>
+      </div>
+      <div class="modalB" id="modalBody"></div>
+      <div class="modalF">
+        <button class="btn" id="modalOkBtn" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full JS (Module) -->
+  <script type="module">
+    import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.530/build/pdf.min.mjs";
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.530/build/pdf.worker.min.mjs";
+
+    (async () => {
+      // ========= CONFIG =========
+      const JOBS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS3kw4kObA-M5d251Uxozi-xapX6dG0KJeuQgiZCP7pzrV_KOwtiB0S2qgomFIoPWL_4ZOS9c-on8t5/pub?gid=0&single=true&output=csv";
+
+      // Critical Points scoring mix (right side results)
+      const MIX = {
+        REQ: 0.45,
+        CP: 0.30,
+        AREA: 0.15,
+        SKILL: 0.10
+      };
+
+      // Parsing CV score portion (left side insight score)
+      const CV_PORTION = {
+        DATA_PRIBADI: 10,
+        FORMAT: 10,
+        DOMISILI: 10,
+        PENDIDIKAN: 10,
+        PENGALAMAN: 10,
+        ROLE_MATCH: 18,
+        SKILL: 10,
+        CRITICAL_POINT: 10,
+        REQUIREMENT: 10,
+        KONSISTENSI: 2
+      };
+
+      // ========= STATE =========
+      let JOBS = [];
+      let CV_AI_TOP5 = [];
+
+      let cvInsights = {
+        name: "",
+        phone: "",
+        birthYear: null,
+        age: null,
+        edu: "",
+        major: "",
+        addressLine: "",
+        locations: [],
+        workLocationHits: [],
+        expYears: null,
+        expTotalMonths: null,
+        lastExperience: null,
+        experiences: [],
+        jobTitleTokens: [],
+        skillTokens: [],
+        achievementTokens: [],
+        cvTokens: []
+      };
+
+      // ========= DOM =========
+      const el = (id) => document.getElementById(id);
+      const statusPill = el("statusPill");
+      const jobCountPill = el("jobCountPill");
+      const fileInput = el("fileInput");
+      const btnParse = el("btnParse");
+      const btnClear = el("btnClear");
+      const btnRecommend = el("btnRecommend");
+      const btnAutofill = el("btnAutofill");
+      const btnReloadJobs = el("btnReloadJobs");
+
+      const cvText = el("cvText");
+      const ageEl = el("age");
+      const eduEl = el("edu");
+      const areaSel = el("areaSel");
+      const parentSel = el("parentSel");
+      const jobSel = el("jobSel");
+      const specEl = el("spec");
+
+      const resultsEl = el("results");
+      const skel = el("skel");
+
+      const ocrMode = el("ocrMode");
+      const ocrPill = el("ocrPill");
+
+      const insightScore = el("insightScore");
+      const insightTags = el("insightTags");
+      const insightRaw = el("insightRaw");
+      const insPill = el("insPill");
+
+      const skelInsight = el("skelInsight");
+      const cvTopResults = el("cvTopResults");
+      const cvTopPill = el("cvTopPill");
+
+      const storySummaryEl = el("storySummary");
+
+      // Modal
+      const modalBack = el("modalBack");
+      const modalTitle = el("modalTitle");
+      const modalSub = el("modalSub");
+      const modalBody = el("modalBody");
+      const modalCloseBtn = el("modalCloseBtn");
+      const modalOkBtn = el("modalOkBtn");
+
+      function showModal({ title="Perhatian", sub="Validasi dokumen gagal", body="" }){
+        modalTitle.textContent = title;
+        modalSub.textContent = sub;
+        modalBody.innerHTML = body;
+        modalBack.style.display = "flex";
+      }
+      function hideModal(){ modalBack.style.display = "none"; }
+      modalCloseBtn.addEventListener("click", hideModal);
+      modalOkBtn.addEventListener("click", hideModal);
+      modalBack.addEventListener("click", (e) => { if(e.target === modalBack) hideModal(); });
+
+      // ========= helpers =========
+      function escapeHtml(str){
+        return String(str ?? "")
+          .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+          .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+      }
+      function setStatus(label, tone="warn"){
+        const cls = tone === "ok" ? "ok" : tone === "bad" ? "bad" : "warn";
+        statusPill.innerHTML = `Status: <b class="${cls}">${escapeHtml(label)}</b>`;
+      }
+      function norm(s){ return String(s||"").toLowerCase().replace(/\s+/g," ").trim(); }
+      function currentYear(){ return new Date().getFullYear(); }
+
+      window.addEventListener("error", (e) => {
+        setStatus("JS error (cek console)", "bad");
+        console.error("JS error:", e?.error || e);
+      });
+
+      const STOP = new Set([
+        "dan","atau","yang","dengan","untuk","pada","dari","di","ke","sebagai","atas","dalam","ini","itu","adalah",
+        "the","and","or","with","for","from","to","in","at","as","of",
+        "tahun","thn","bulan","month","year","hari","day",
+        "pt","cv","tbk","ltd","inc","company","persero","indonesia",
+        "jr","sr","staff","karyawan","pegawai","intern","magang",
+        "alamat","address","telp","phone","email","linkedin","github","portfolio","portofolio"
+      ]);
+
+      function tokenize(text){
+        const cleaned = norm(text).replace(/[^a-z0-9+./#\- ]/g," ").replace(/\s+/g," ").trim();
+        if(!cleaned) return [];
+        return cleaned.split(" ").filter(w => w && w.length>=2 && !STOP.has(w));
+      }
+      function uniq(arr){
+        const seen = new Set();
+        const out = [];
+        for(const x of (arr||[])){
+          const k = String(x).toLowerCase();
+          if(!seen.has(k)){ seen.add(k); out.push(x); }
+        }
+        return out;
+      }
+      function splitQual(text){
+        return (text||"").split(/[;\n|]+/g).map(s=>s.trim()).filter(Boolean);
+      }
+      function eduRank(level){
+        const order = ["", "SMA","SMK","D1","D2","D3","D4","S1","S2","S3"];
+        return order.indexOf(level || "");
+      }
+      function parseMinEduFromText(text){
+        const t = norm(text);
+        if(/\b(min|minimal)\s+pendidikan\b.*\bs3\b/.test(t)) return "S3";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bs2\b/.test(t)) return "S2";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bs1\b/.test(t)) return "S1";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bd4\b/.test(t)) return "D4";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bd3\b/.test(t)) return "D3";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bsmk\b/.test(t)) return "SMK";
+        if(/\b(min|minimal)\s+pendidikan\b.*\bsma\b/.test(t)) return "SMA";
+        return "";
+      }
+
+      // ==== skill list max 5 (optional input) ====
+      function parseSkillList(raw){
+        const items = String(raw || "")
+          .split(/[,|\n]+/g)
+          .map(x => x.trim())
+          .filter(Boolean);
+        return uniq(items).slice(0, 5);
+      }
+      function joinedSpec(inputs){
+        return (inputs.specList || []).join(" ");
+      }
+
+      // ========= PARSING CV SCORE (LEFT) =========
+      function scoreFormatReadability(text){
+        const raw = String(text || "").trim();
+        if(!raw) return 0;
+
+        const len = raw.length;
+        const lines = raw.split("\n").map(x => x.trim()).filter(Boolean);
+        const avgLine = lines.length ? (raw.length / lines.length) : 0;
+
+        let score = 0;
+        if(len >= 300) score += 0.35;
+        if(len >= 800) score += 0.35;
+        if(lines.length >= 8) score += 0.20;
+        if(avgLine >= 8 && avgLine <= 120) score += 0.10;
+
+        return Math.min(1, score);
+      }
+
+      function scoreDataPribadi(ins){
+        let score = 0;
+        if(ins.name) score += 0.35;
+        if(ins.phone) score += 0.35;
+        if(ins.age != null || ins.birthYear) score += 0.15;
+        if(ins.addressLine || (ins.locations || []).length) score += 0.15;
+        return Math.min(1, score);
+      }
+
+      function scoreDomisili(ins){
+        if((ins.locations || []).length >= 2) return 1;
+        if((ins.locations || []).length === 1) return 0.75;
+        if(ins.addressLine) return 0.5;
+        return 0;
+      }
+
+      function scorePendidikan(ins){
+        let score = 0;
+        if(ins.edu) score += 0.7;
+        if(ins.major) score += 0.3;
+        return Math.min(1, score);
+      }
+
+      function scorePengalaman(ins){
+        const entries = ins.experiences || [];
+        if(ins.expTotalMonths != null && entries.length >= 1) return 1;
+        if(entries.length >= 1) return 0.8;
+        if(ins.expYears != null) return 0.6;
+        return 0;
+      }
+
+      function scoreRoleMatchHeuristic(ins){
+        const titleCount = (ins.jobTitleTokens || []).length;
+        const lastRole = ins.lastExperience?.title || "";
+
+        if(lastRole && titleCount >= 4) return 1;
+        if(lastRole && titleCount >= 2) return 0.85;
+        if(lastRole) return 0.7;
+        if(titleCount >= 2) return 0.5;
+        return 0;
+      }
+
+      function scoreSkillTools(ins){
+        const n = (ins.skillTokens || []).length;
+        if(n >= 6) return 1;
+        if(n >= 3) return 0.8;
+        if(n >= 1) return 0.5;
+        return 0;
+      }
+
+      function scoreCriticalPointHeuristic(ins){
+        let score = 0;
+        if(ins.edu) score += 0.25;
+        if((ins.skillTokens || []).length) score += 0.25;
+        if(ins.lastExperience?.title) score += 0.25;
+        if((ins.achievementTokens || []).length || (ins.experiences || []).some(e => (e.bullets || []).length)) score += 0.25;
+        return Math.min(1, score);
+      }
+
+      function scoreRequirementHeuristic(ins){
+        let score = 0;
+        if(ins.name && ins.phone) score += 0.25;
+        if(ins.edu) score += 0.25;
+        if((ins.experiences || []).length) score += 0.25;
+        if((ins.skillTokens || []).length) score += 0.25;
+        return Math.min(1, score);
+      }
+
+      function scoreKonsistensi(ins){
+        const entries = ins.experiences || [];
+        if(!entries.length) return 0.3;
+
+        let score = 0.5;
+        if(ins.lastExperience?.title) score += 0.2;
+        if(ins.expTotalMonths != null) score += 0.2;
+        if(ins.name && ins.phone) score += 0.1;
+
+        return Math.min(1, score);
+      }
+
+      function computeCvParsingPortion(ins, rawText){
+        const breakdown = {
+          dataPribadi: scoreDataPribadi(ins),
+          format: scoreFormatReadability(rawText),
+          domisili: scoreDomisili(ins),
+          pendidikan: scorePendidikan(ins),
+          pengalaman: scorePengalaman(ins),
+          roleMatch: scoreRoleMatchHeuristic(ins),
+          skill: scoreSkillTools(ins),
+          criticalPoint: scoreCriticalPointHeuristic(ins),
+          requirement: scoreRequirementHeuristic(ins),
+          konsistensi: scoreKonsistensi(ins)
+        };
+
+        const total =
+          (breakdown.dataPribadi * CV_PORTION.DATA_PRIBADI) +
+          (breakdown.format * CV_PORTION.FORMAT) +
+          (breakdown.domisili * CV_PORTION.DOMISILI) +
+          (breakdown.pendidikan * CV_PORTION.PENDIDIKAN) +
+          (breakdown.pengalaman * CV_PORTION.PENGALAMAN) +
+          (breakdown.roleMatch * CV_PORTION.ROLE_MATCH) +
+          (breakdown.skill * CV_PORTION.SKILL) +
+          (breakdown.criticalPoint * CV_PORTION.CRITICAL_POINT) +
+          (breakdown.requirement * CV_PORTION.REQUIREMENT) +
+          (breakdown.konsistensi * CV_PORTION.KONSISTENSI);
+
+        return {
+          pct: Math.round(total),
+          breakdownPct: {
+            dataPribadi: Math.round(breakdown.dataPribadi * CV_PORTION.DATA_PRIBADI),
+            format: Math.round(breakdown.format * CV_PORTION.FORMAT),
+            domisili: Math.round(breakdown.domisili * CV_PORTION.DOMISILI),
+            pendidikan: Math.round(breakdown.pendidikan * CV_PORTION.PENDIDIKAN),
+            pengalaman: Math.round(breakdown.pengalaman * CV_PORTION.PENGALAMAN),
+            roleMatch: Math.round(breakdown.roleMatch * CV_PORTION.ROLE_MATCH),
+            skill: Math.round(breakdown.skill * CV_PORTION.SKILL),
+            criticalPoint: Math.round(breakdown.criticalPoint * CV_PORTION.CRITICAL_POINT),
+            requirement: Math.round(breakdown.requirement * CV_PORTION.REQUIREMENT),
+            konsistensi: Math.round(breakdown.konsistensi * CV_PORTION.KONSISTENSI)
+          }
+        };
+      }
+
+      // ========= AI JOB BANK (experience-first) =========
+      // (Ringkas tapi cukup luas. Anda bisa tambah list ini nanti jika mau)
+      const AI_JOB_BANK = [
+        { title:"Sales Executive", parent:"Sales", keywords:["sales","target","closing","negotiation","crm","pipeline","lead"] },
+        { title:"Business Development", parent:"Sales", keywords:["business","development","b2b","client","partnership","proposal"] },
+        { title:"Customer Service", parent:"Customer Service", keywords:["customer","service","complaint","handling","call","support"] },
+        { title:"Call Center Agent", parent:"Contact Center", keywords:["call","center","inbound","outbound","script","kpi"] },
+        { title:"Admin Staff", parent:"Administration", keywords:["admin","administrasi","document","excel","report","input"] },
+        { title:"Data Analyst", parent:"Data", keywords:["data","analysis","sql","dashboard","reporting","excel"] },
+        { title:"HR Recruitment / Talent Acquisition", parent:"HR", keywords:["recruitment","sourcing","interview","ats","screening"] },
+        { title:"Finance Admin", parent:"Finance", keywords:["finance","invoice","payment","billing","reconcile"] },
+        { title:"Accounting Staff", parent:"Finance", keywords:["accounting","journal","ledger","closing","tax"] },
+        { title:"Warehouse Staff", parent:"Warehouse", keywords:["warehouse","gudang","stok","inventory","picking","packing"] },
+        { title:"Logistics Staff", parent:"Logistics", keywords:["logistics","delivery","shipment","route","dispatch"] },
+        { title:"Operator Produksi", parent:"Manufacturing", keywords:["operator","produksi","machine","shift","quality"] },
+        { title:"Quality Control (QC)", parent:"Manufacturing", keywords:["qc","quality","inspection","checklist","defect"] },
+        { title:"Maintenance Technician", parent:"Technician", keywords:["maintenance","troubleshooting","repair","machine","electrical"] },
+        { title:"IT Support", parent:"IT", keywords:["it","support","troubleshoot","helpdesk","ticketing"] },
+        { title:"Graphic Designer", parent:"Creative", keywords:["design","photoshop","illustrator","branding","layout"] },
+        { title:"Content Creator", parent:"Creative", keywords:["content","video","editing","tiktok","instagram"] },
+        { title:"Project Coordinator", parent:"Project", keywords:["project","coordination","timeline","report","stakeholder"] },
+        { title:"Safety Officer (HSE)", parent:"HSE", keywords:["safety","hse","k3","inspection","permit","audit"] },
+        { title:"Driver", parent:"Transport", keywords:["driver","delivery","route","sim","truck"] }
+      ];
+
+      function scoreAIJobFromCV(role, poolTokens){
+        const kws = role.keywords || [];
+        if(!kws.length) return { score: 30, hits: [] };
+
+        let hit = 0;
+        const hitWords = [];
+
+        for(const k of kws){
+          const kn = norm(k);
+          if(!kn) continue;
+          if(kn.includes(" ")){
+            const joined = [...poolTokens].join(" ");
+            if(joined.includes(kn)){ hit++; hitWords.push(k); }
+          }else{
+            if(poolTokens.has(kn)){ hit++; hitWords.push(k); }
+          }
+        }
+
+        const ratio = hit / kws.length;
+        let score = 38 + (ratio * 62);
+
+        if(cvInsights.expTotalMonths != null){
+          if(cvInsights.expTotalMonths >= 24) score += 4;
+          if(cvInsights.expTotalMonths >= 60) score += 6;
+          if(cvInsights.expTotalMonths >= 120) score += 6;
+        } else if(cvInsights.expYears != null){
+          if(cvInsights.expYears >= 2) score += 4;
+          if(cvInsights.expYears >= 5) score += 6;
+          if(cvInsights.expYears >= 10) score += 6;
+        }
+
+        score = Math.max(0, Math.min(100, score));
+        return { score: Math.round(score), hits: hitWords.slice(0, 10) };
+      }
+
+      // ========= JOBS (CSV) =========
+      async function loadJobsFromCsv(){
+        try{
+          setStatus("load jobs (CSV)…", "warn");
+          skel.style.display = "block";
+
+          const res = await fetch(JOBS_CSV_URL, { cache:"no-store" });
+          if(!res.ok) throw new Error(`fetch CSV gagal: ${res.status}`);
+          const csv = await res.text();
+
+          const parsed = Papa.parse(csv, { header:false, skipEmptyLines:true });
+          const rows = parsed.data || [];
+          if(!rows.length) throw new Error("CSV kosong");
+
+          const jobs = [];
+          for(let i=0; i<rows.length; i++){
+            const r = rows[i] || [];
+
+            const area = String(r[1] ?? "").trim();
+            const jobName = String(r[3] ?? "").trim();
+            const jobParent = String(r[4] ?? "").trim();
+            const requirement = String(r[7] ?? "").trim();
+            const criticalPoint = String(r[9] ?? "").trim();
+
+            if(!jobName) continue;
+
+            const jn = norm(jobName);
+            if(jn.includes("nama job") || jn === "job" || jn.includes("job name")) continue;
+
+            const reqPhrases = splitQual(requirement);
+            const cpPhrases  = splitQual(criticalPoint);
+
+            const reqTokens = uniq(tokenize(reqPhrases.join(" ")));
+            const cpTokens  = uniq(tokenize(cpPhrases.join(" ")));
+
+            const minEdu = parseMinEduFromText(requirement);
+
+            jobs.push({
+              id: `ROW_${i+1}`,
+              area,
+              jobName,
+              jobParent,
+              requirement,
+              criticalPoint,
+              reqPhrases,
+              cpPhrases,
+              reqTokens,
+              cpTokens,
+              minEdu,
+              combinedText: `${requirement} ${criticalPoint} ${jobParent} ${jobName}`.trim(),
+              combinedTokens: uniq(tokenize(`${requirement} ${criticalPoint} ${jobParent} ${jobName}`)),
+              _areaN: norm(area),
+              _parentN: norm(jobParent),
+              _jobN: norm(jobName),
+              _jobTextN: norm(`${jobParent} ${jobName} ${criticalPoint} ${requirement}`)
+            });
+          }
+
+          JOBS = jobs;
+          jobCountPill.innerHTML = `Jobs: <b>${JOBS.length}</b>`;
+          setStatus("jobs loaded", "ok");
+
+          rebuildSelectors();
+          btnRecommend.disabled = true;
+
+        }catch(e){
+          console.error(e);
+          JOBS = [];
+          jobCountPill.innerHTML = `Jobs: <b>0</b>`;
+          setStatus("gagal load jobs CSV", "bad");
+          showModal({
+            title: "Gagal load Jobs CSV",
+            sub: "Cek link CSV / publish sheet",
+            body: `Error: <b>${escapeHtml(String(e?.message || e))}</b>`
+          });
+        }finally{
+          skel.style.display = "none";
+        }
+      }
+
+      function rebuildSelectors(){
+        const areas = [...new Set(JOBS.map(j => j.area).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+        areaSel.innerHTML = `<option value="">— pilih area —</option>` + areas.map(a => `<option>${escapeHtml(a)}</option>`).join("");
+
+        parentSel.innerHTML = `<option value="">— pilih job parent —</option>`;
+        jobSel.innerHTML = `<option value="">— semua job di parent ini —</option>`;
+        parentSel.disabled = true;
+        jobSel.disabled = true;
+      }
+
+      function rebuildParentByArea(){
+        const area = norm(areaSel.value);
+        const parents = [...new Set(JOBS.filter(j => !area || j._areaN === area).map(j => j.jobParent).filter(Boolean))]
+          .sort((a,b)=>a.localeCompare(b));
+
+        parentSel.innerHTML = `<option value="">— pilih job parent —</option>` + parents.map(p => `<option>${escapeHtml(p)}</option>`).join("");
+        parentSel.disabled = !parents.length;
+
+        jobSel.innerHTML = `<option value="">— semua job di parent ini —</option>`;
+        jobSel.disabled = true;
+      }
+
+      function rebuildJobByAreaParent(){
+        const area = norm(areaSel.value);
+        const parent = norm(parentSel.value);
+        const jobs = JOBS
+          .filter(j => (!area || j._areaN === area) && (!parent || j._parentN === parent))
+          .map(j => j.jobName);
+
+        const uniqJobs = [...new Set(jobs)].sort((a,b)=>a.localeCompare(b));
+        jobSel.innerHTML = `<option value="">— semua job di parent ini —</option>` + uniqJobs.map(n => `<option>${escapeHtml(n)}</option>`).join("");
+        jobSel.disabled = !uniqJobs.length;
+      }
+
+      // ========= UI events =========
+      ocrMode.addEventListener("change", () => {
+        ocrPill.innerHTML = `OCR: <b class="warn">${ocrMode.checked ? "on" : "off"}</b>`;
+      });
+
+      fileInput.addEventListener("change", () => {
+        const f = fileInput.files?.[0];
+        btnParse.disabled = !f;
+        btnClear.disabled = !f;
+
+        btnAutofill.disabled = true;
+        btnRecommend.disabled = true;
+
+        resultsEl.innerHTML = "";
+        cvTopResults.innerHTML = "";
+        cvTopPill.innerHTML = `Top 5: <b class="warn">-</b>`;
+        insPill.innerHTML = `CV: <b class="warn">belum</b>`;
+        insightScore.textContent = "—";
+        CV_AI_TOP5 = [];
+        updateStorySummary();
+
+        if(f) setStatus("file siap di-parse", "warn");
+        else setStatus("siap", "warn");
+      });
+
+      btnClear.addEventListener("click", () => {
+        fileInput.value = "";
+        cvText.value = "";
+        resetInsightsUI();
+
+        ageEl.value = "";
+        eduEl.value = "";
+        areaSel.value = "";
+        parentSel.value = "";
+        jobSel.value = "";
+        specEl.value = "";
+
+        resultsEl.innerHTML = "";
+        btnParse.disabled = true;
+        btnClear.disabled = true;
+        btnAutofill.disabled = true;
+        btnRecommend.disabled = true;
+
+        parentSel.disabled = true;
+        jobSel.disabled = true;
+        setStatus("siap", "warn");
+      });
+
+      btnReloadJobs.addEventListener("click", async () => {
+        await loadJobsFromCsv();
+      });
+
+      areaSel.addEventListener("change", () => {
+        rebuildParentByArea();
+        btnRecommend.disabled = true;
+        resultsEl.innerHTML = "";
+        setStatus("pilih job parent", "warn");
+        maybeEnableRecommend();
+      });
+
+      parentSel.addEventListener("change", () => {
+        rebuildJobByAreaParent();
+        btnRecommend.disabled = true;
+        resultsEl.innerHTML = "";
+        setStatus("siap rekomendasi (klik tombol)", "warn");
+        maybeEnableRecommend();
+      });
+
+      jobSel.addEventListener("change", () => {
+        resultsEl.innerHTML = "";
+        maybeEnableRecommend();
+      });
+
+      function maybeEnableRecommend(){
+        const hasCv = !!cvText.value.trim();
+        const hasArea = !!areaSel.value;
+        const hasParent = !!parentSel.value;
+        btnRecommend.disabled = !(hasCv && hasArea && hasParent);
+      }
+
+      // ========= EXTRACTION =========
+      async function extractText(file, opts){
+        const name = (file.name || "").toLowerCase();
+
+        if(name.endsWith(".docx") || file.type.includes("wordprocessingml.document")){
+          const ab = await file.arrayBuffer();
+          const result = await window.mammoth.extractRawText({ arrayBuffer: ab });
+          return result.value || "";
+        }
+
+        if(name.endsWith(".pdf") || file.type === "application/pdf"){
+          const ab = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+
+          let out = [];
+          for(let p=1; p<=pdf.numPages; p++){
+            const page = await pdf.getPage(p);
+            const content = await page.getTextContent({
+              normalizeWhitespace: true,
+              disableCombineTextItems: false
+            });
+
+            const items = content.items
+              .map(it => ({ str: it.str, x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0 }))
+              .filter(it => it.str && it.str.trim().length);
+
+            items.sort((a,b) => b.y - a.y || a.x - b.x);
+
+            const lines = [];
+            const yTol = 2.8;
+            for(const it of items){
+              let line = lines.find(l => Math.abs(l.y - it.y) <= yTol);
+              if(!line){ line = { y: it.y, parts: [] }; lines.push(line); }
+              line.parts.push(it);
+            }
+
+            lines.sort((a,b)=>b.y-a.y);
+            const pageText = lines.map(l => {
+              l.parts.sort((a,b)=>a.x-b.x);
+              return l.parts.map(x => x.str).join(" ").replace(/\s+/g," ").trim();
+            }).join("\n");
+
+            out.push(pageText);
+          }
+
+          const txt = out.join("\n");
+
+          if(opts?.ocr && txt.trim().length < 350){
+            setStatus("OCR running…", "warn");
+
+            const full = [];
+            for(let p=1; p<=pdf.numPages; p++){
+              setStatus(`OCR page ${p}/${pdf.numPages}…`, "warn");
+              const page = await pdf.getPage(p);
+              const viewport = page.getViewport({ scale: 1.8 });
+
+              const canvas = document.createElement("canvas");
+              const ctx = canvas.getContext("2d");
+              canvas.width = Math.floor(viewport.width);
+              canvas.height = Math.floor(viewport.height);
+
+              await page.render({ canvasContext: ctx, viewport }).promise;
+              const { data } = await Tesseract.recognize(canvas, "eng+ind");
+              full.push((data?.text || "").trim());
+            }
+            setStatus("OCR selesai", "ok");
+            return (txt + "\n\n" + full.join("\n")).trim();
+          }
+
+          return txt;
+        }
+
+        throw new Error("Format tidak didukung. Gunakan PDF atau DOCX.");
+      }
+
+      // ========= CONTACT VALIDATION =========
+      function extractPhone(text){
+        const t = String(text||"");
+        const re = /(\+?62\s?8\d{2,3}[\s\-]?\d{3,4}[\s\-]?\d{3,4}|\b08\d{2,3}[\s\-]?\d{3,4}[\s\-]?\d{3,4}\b)/g;
+        const m = t.match(re);
+        if(!m || !m.length) return "";
+        const pick = m[0].replace(/\s+/g," ").trim();
+        return pick.length >= 9 ? pick : "";
+      }
+
+      function looksLikeNameLine(line){
+        const l = line.trim();
+        if(!l) return false;
+        const low = l.toLowerCase();
+        if(low.length < 4 || low.length > 55) return false;
+        if(/\d/.test(l)) return false;
+        if(low.includes("@")) return false;
+        if(low.includes("curriculum vitae") || low === "cv") return false;
+        if(low.includes("resume")) return false;
+        if(low.includes("alamat") || low.includes("address") || low.includes("telp") || low.includes("phone")) return false;
+        const words = l.split(/\s+/g).filter(Boolean);
+        if(words.length < 2 || words.length > 5) return false;
+        return /^[A-Za-zÀ-ÖØ-öø-ÿ'’.\- ]+$/.test(l);
+      }
+
+      function extractName(text){
+        const lines = String(text||"").split("\n").map(s=>s.trim()).filter(Boolean);
+        for(const ln of lines.slice(0, 40)){
+          const m = ln.match(/^(nama)\s*[:\-]\s*(.{3,60})$/i);
+          if(m && m[2]){
+            const val = m[2].trim();
+            if(looksLikeNameLine(val)) return val;
+            if(val.length >= 3 && !/\d/.test(val)) return val;
+          }
+        }
+        for(const ln of lines.slice(0, 18)){
+          if(looksLikeNameLine(ln)) return ln;
+        }
+        return "";
+      }
+
+      function isValidCV(ins){
+        return !!(ins.name && ins.phone);
+      }
+
+      // ========= EXPERIENCE PARSING =========
+      const MONTHS = new Map([
+        ["jan",1],["januari",1],
+        ["feb",2],["februari",2],
+        ["mar",3],["maret",3],
+        ["apr",4],["april",4],
+        ["mei",5],
+        ["jun",6],["juni",6],
+        ["jul",7],["juli",7],
+        ["agu",8],["agustus",8],
+        ["sep",9],["september",9],
+        ["okt",10],["oktober",10],
+        ["nov",11],["november",11],
+        ["des",12],["desember",12],
+        ["january",1],["february",2],["march",3],["april",4],["may",5],["june",6],["july",7],
+        ["aug",8],["august",8],["oct",10],["october",10],["dec",12],["december",12]
+      ]);
+
+      function parseMonthToken(tok){
+        const t = norm(tok).replace(".","");
+        return MONTHS.get(t) || null;
+      }
+      function parseYearToken(tok){
+        const y = parseInt(tok,10);
+        if(!Number.isFinite(y)) return null;
+        if(y >= 1970 && y <= currentYear()+1) return y;
+        return null;
+      }
+      function ymToIndex(y,m){ return (y*12 + (m-1)); }
+
+      function parseDateTokenPair(part){
+        const p = norm(part).replace(/,/g," ").replace(/\s+/g," ").trim();
+        if(!p) return null;
+
+        let m = p.match(/\b(\d{1,2})\s*[\/\-]\s*(20\d{2}|19\d{2})\b/);
+        if(m){
+          const mm = parseInt(m[1],10);
+          const yy = parseInt(m[2],10);
+          if(mm>=1 && mm<=12) return { y: yy, m: mm };
+        }
+
+        const parts = p.split(" ").filter(Boolean);
+        if(parts.length >= 2){
+          const mm = parseMonthToken(parts[0]);
+          const yy = parseYearToken(parts[1]);
+          if(mm && yy) return { y: yy, m: mm };
+        }
+
+        const yy = parseYearToken(p);
+        if(yy) return { y: yy, m: 1 };
+
+        if(/\b(sekarang|present|now|current)\b/.test(p)) return { y: currentYear(), m: (new Date().getMonth()+1), isPresent:true };
+
+        return null;
+      }
+
+      function parseRangeFromLine(line){
+        const low = norm(line||"");
+        const dash = /(\s*[-–—]\s*)/;
+        if(!dash.test(low)) return null;
+
+        const parts = low.split(/[-–—]/).map(s=>s.trim()).filter(Boolean);
+        if(parts.length < 2) return null;
+
+        const left = parseDateTokenPair(parts[0]);
+        const right = parseDateTokenPair(parts.slice(1).join(" - "));
+        if(!left || !right) return null;
+
+        const startIdx = ymToIndex(left.y, left.m);
+        const endIdx = ymToIndex(right.y, right.m);
+
+        const ok = (endIdx >= startIdx) && (endIdx - startIdx <= 600);
+        if(!ok) return null;
+
+        return { start: left, end: right, startIdx, endIdx, months: (endIdx - startIdx + 1) };
+      }
+
+      function isLikelyCompanyLine(line){
+        const l = String(line||"").trim();
+        if(!l || l.length < 3) return false;
+        const low = l.toLowerCase();
+        if(/\b(pt|cv|tbk|ltd|inc|corp|corporation|co\.|company|persero|group)\b/.test(low)) return true;
+        if(l.length >= 10 && l.length <= 80 && !/\d/.test(l) && (/[A-Z]/.test(l))) return true;
+        return false;
+      }
+
+      function isLikelyRoleLine(line){
+        const l = String(line||"").trim();
+        if(!l || l.length < 3) return false;
+        const low = l.toLowerCase();
+        const roleHints = [
+          "staff","admin","officer","supervisor","spv","coordinator",
+          "manager","lead","leader","assistant","associate","specialist",
+          "kasir","teller","collector","dispatcher","checker","picker","packer",
+          "customer service","cs","sales","marketing","technician","operator","qc","driver",
+          "accounting","finance","hr","recruitment","sourcing","warehouse","logistics"
+        ];
+        return roleHints.some(k => low.includes(k));
+      }
+
+      function parseRoleCompanyFromOneLine(line){
+        const raw = String(line||"").trim();
+        const patterns = [
+          /^(.*?)\s+@\s+(.*)$/i,
+          /^(.*?)\s+\|\s+(.*)$/i,
+          /^(.*?)\s*-\s*(.*)$/i,
+          /^(.*?)\s*•\s*(.*)$/i,
+          /^(.*?)\s*:\s*(.*)$/i,
+        ];
+        for(const re of patterns){
+          const m = raw.match(re);
+          if(m && m[1] && m[2]){
+            let a = m[1].trim();
+            let b = m[2].trim();
+
+            const aIsCo = isLikelyCompanyLine(a);
+            const bIsCo = isLikelyCompanyLine(b);
+            const aIsRole = isLikelyRoleLine(a);
+            const bIsRole = isLikelyRoleLine(b);
+
+            if(aIsCo && bIsRole && !aIsRole) return { company: a, title: b };
+            if(bIsCo && aIsRole && !bIsRole) return { company: b, title: a };
+            return { title: a, company: b };
+          }
+        }
+        return null;
+      }
+
+      function extractBullets(lines, startIndex){
+        const bullets = [];
+        let i = startIndex;
+
+        for(; i < lines.length; i++){
+          const ln = lines[i].trim();
+          if(!ln) break;
+          if(parseRangeFromLine(ln)) break;
+          if(parseRoleCompanyFromOneLine(ln)) break;
+
+          if(/^[-•*]\s+/.test(ln) || /^\d+\.\s+/.test(ln)){
+            bullets.push(ln.replace(/^([-•*]|\d+\.)\s+/, "").trim());
+          }
+          if(bullets.length >= 8) break;
+        }
+        return { bullets, nextIndex: i };
+      }
+
+      function extractExperienceEntries(text){
+        const linesAll = String(text||"").split("\n").map(s=>s.trim());
+        const lines = linesAll.filter(Boolean);
+
+        const secKeys = ["pengalaman kerja","work experience","experience","riwayat pekerjaan","employment history"];
+        let startIndex = 0;
+        for(let i=0;i<lines.length;i++){
+          const low = lines[i].toLowerCase();
+          if(secKeys.some(k => low.includes(k))){
+            startIndex = i;
+            break;
+          }
+        }
+        const windowLines = lines.slice(startIndex, Math.min(lines.length, startIndex + 240));
+
+        const entries = [];
+        for(let i=0; i<windowLines.length; i++){
+          const ln = windowLines[i];
+
+          const range = parseRangeFromLine(ln);
+          if(range){
+            const prev1 = windowLines[i-1] || "";
+            const prev2 = windowLines[i-2] || "";
+            const next1 = windowLines[i+1] || "";
+
+            let title = "";
+            let company = "";
+
+            const parsedPrev = parseRoleCompanyFromOneLine(prev1);
+            if(parsedPrev){
+              title = parsedPrev.title || "";
+              company = parsedPrev.company || "";
+            } else {
+              if(prev1 && prev1.length <= 75 && !/\d{4}/.test(prev1)) title = prev1;
+              else if(prev2 && prev2.length <= 75 && !/\d{4}/.test(prev2)) title = prev2;
+
+              const cand = [prev1, next1, prev2].filter(Boolean);
+              for(const c of cand){
+                const cl = c.toLowerCase();
+                if(/\b(pt|cv|tbk|ltd|inc)\b/.test(cl) || cl.includes("company") || cl.includes("persero")){
+                  company = c;
+                  break;
+                }
+              }
+            }
+
+            const { bullets } = extractBullets(windowLines, i+1);
+
+            entries.push({
+              title: title.trim(),
+              company: company.trim(),
+              dateLine: ln,
+              startIdx: range.startIdx,
+              endIdx: range.endIdx,
+              months: range.months,
+              start: range.start,
+              end: range.end,
+              bullets
+            });
+            continue;
+          }
+
+          const pair = parseRoleCompanyFromOneLine(ln);
+          if(pair){
+            const { bullets } = extractBullets(windowLines, i+1);
+
+            const title = pair.title || (isLikelyRoleLine(windowLines[i+1]||"") ? windowLines[i+1] : "");
+            const company = pair.company || (isLikelyCompanyLine(windowLines[i-1]||"") ? windowLines[i-1] : "");
+
+            entries.push({
+              title: (title || "").trim(),
+              company: (company || "").trim(),
+              dateLine: "",
+              startIdx: null,
+              endIdx: null,
+              months: null,
+              start: null,
+              end: null,
+              bullets
+            });
+            continue;
+          }
+
+          const next = windowLines[i+1] || "";
+          if(isLikelyCompanyLine(ln) && isLikelyRoleLine(next)){
+            const { bullets } = extractBullets(windowLines, i+2);
+            entries.push({
+              title: next.trim(),
+              company: ln.trim(),
+              dateLine: "",
+              startIdx: null,
+              endIdx: null,
+              months: null,
+              start: null,
+              end: null,
+              bullets
+            });
+            continue;
+          }
+          if(isLikelyRoleLine(ln) && isLikelyCompanyLine(next)){
+            const { bullets } = extractBullets(windowLines, i+2);
+            entries.push({
+              title: ln.trim(),
+              company: next.trim(),
+              dateLine: "",
+              startIdx: null,
+              endIdx: null,
+              months: null,
+              start: null,
+              end: null,
+              bullets
+            });
+            continue;
+          }
+        }
+
+        return entries.filter(e => (e.title || e.company));
+      }
+
+      function formatDurationMonths(m){
+        if(m == null) return "";
+        const y = Math.floor(m/12);
+        const mm = m % 12;
+        if(y <= 0) return `${mm} bulan`;
+        if(mm === 0) return `${y} tahun`;
+        return `${y} tahun ${mm} bulan`;
+      }
+
+      function calcTotalMonths(entries){
+        if(!entries.length) return null;
+        const sum = entries.reduce((a,e)=>a+(e.months||0),0);
+        return sum > 0 ? sum : null;
+      }
+
+      function pickLastExperience(entries){
+        if(!entries.length) return null;
+        const sorted = [...entries].sort((a,b)=>(b.endIdx||0)-(a.endIdx||0));
+        return sorted[0] || null;
+      }
+
+      function riskFromTenure(entries, totalMonths){
+        if(!entries.length || !totalMonths) return { level:"Unknown", cls:"warn", text:"Risk tidak bisa dihitung (durasi pekerjaan tidak terbaca)." };
+
+        const shortCount = entries.filter(e => (e.months||0) < 12).length;
+        const avgMonths = totalMonths / entries.length;
+
+        if(shortCount >= 2) return { level:"High Risk", cls:"bad", text:`High risk (indikasi kutu lompat): ${shortCount} pengalaman < 1 tahun.` };
+        if(totalMonths >= 36 && shortCount === 0) return { level:"Low Risk", cls:"ok", text:`Low risk: total pengalaman ≥ 3 tahun & durasi relatif stabil.` };
+        if(avgMonths >= 24) return { level:"Medium Risk", cls:"warn", text:`Medium risk: rerata durasi kerja ~${Math.round(avgMonths/12*10)/10} tahun.` };
+        return { level:"Medium Risk", cls:"warn", text:`Medium risk: pola durasi kerja campuran (butuh konfirmasi saat screening).` };
+      }
+
+      // ========= INSIGHTS =========
+      function resetInsightsUI(){
+        cvInsights = {
+          name:"", phone:"",
+          birthYear:null, age:null, edu:"", major:"",
+          addressLine:"", locations:[], workLocationHits:[],
+          expYears:null, expTotalMonths:null, lastExperience:null, experiences:[],
+          jobTitleTokens:[],
+          skillTokens:[], achievementTokens:[], cvTokens:[]
+        };
+        CV_AI_TOP5 = [];
+        insightScore.textContent = "—";
+        insightTags.innerHTML = `<span class="tag">Belum ada insight (parse CV dulu)</span>`;
+        insightRaw.innerHTML = "";
+        cvTopResults.innerHTML = "";
+        cvTopPill.innerHTML = `Top 5: <b class="warn">-</b>`;
+        insPill.innerHTML = `CV: <b class="warn">belum</b>`;
+        storySummaryEl.innerHTML = `
+          <div class="hint">
+            Upload & Parse dokumen dulu. CV valid jika terdeteksi <b>Nama + Nomor HP</b>.
+          </div>
+        `;
+      }
+      resetInsightsUI();
+
+      function extractBirthYear(text){
+        const t = norm(text);
+        const labeled = [
+          /(?:tanggal lahir|tgl lahir|tempat.tanggal lahir|ttl|dob|born|lahir)[^0-9]{0,20}(\d{4})/i,
+          /(\d{4})[^0-9]{0,20}(?:tanggal lahir|tgl lahir|ttl|dob|born|lahir)/i
+        ];
+        for(const re of labeled){
+          const m = t.match(re);
+          if(m){
+            const y = parseInt(m[1],10);
+            if(y >= 1950 && y <= currentYear()-15) return y;
+          }
+        }
+        const years = [...t.matchAll(/\b(19\d{2}|20\d{2})\b/g)].map(m => parseInt(m[1],10));
+        const candidates = years.filter(y => y >= 1950 && y <= currentYear()-15);
+        if(!candidates.length) return null;
+        candidates.sort((a,b)=>a-b);
+        return candidates[0];
+      }
+
+      function extractEducation(text){
+        const x = norm(text);
+        if(/\b(s3|doktor|phd)\b/.test(x)) return "S3";
+        if(/\b(s2|magister|master)\b/.test(x)) return "S2";
+        if(/\b(s1|sarjana|bachelor)\b/.test(x)) return "S1";
+        if(/\b(d4)\b/.test(x)) return "D4";
+        if(/\b(d3|a\.?md)\b/.test(x)) return "D3";
+        if(/\b(d2)\b/.test(x)) return "D2";
+        if(/\b(d1)\b/.test(x)) return "D1";
+        if(/\bsmk\b/.test(x)) return "SMK";
+        if(/\b(sma|slta)\b/.test(x)) return "SMA";
+        return "";
+      }
+
+      function extractMajor(text){
+        const lines = String(text||"").split("\n").map(s=>s.trim()).filter(Boolean);
+        const re = /(jurusan|prodi|program studi|program study|major)\s*[:\-]\s*(.{3,80})/i;
+        for(const ln of lines){
+          const m = ln.match(re);
+          if(m && m[2]){
+            const major = m[2].trim();
+            if(major.length >= 3) return major;
+          }
+        }
+        return "";
+      }
+
+      function extractAddressLine(text){
+        const lines = String(text || "").split("\n").map(s => s.trim()).filter(Boolean);
+        const keys = ["alamat","address","domisili","tinggal"];
+        for(const ln of lines){
+          const low = ln.toLowerCase();
+          if(keys.some(k => low.startsWith(k))) return ln;
+          if(/alamat\s*[:\-]/i.test(ln) || /domisili\s*[:\-]/i.test(ln) || /address\s*[:\-]/i.test(ln)) return ln;
+        }
+        return "";
+      }
+
+      function bestAreaMatchesFromText(text){
+        const t = norm(text);
+        const areaSet = [...new Set(JOBS.map(j => j._areaN).filter(Boolean))];
+        const hits = areaSet.filter(a => a.length >= 3 && t.includes(a)).slice(0, 10);
+
+        const mapOriginal = new Map();
+        for(const j of JOBS){
+          if(j._areaN && j.area) mapOriginal.set(j._areaN, j.area);
+        }
+        return hits.map(h => mapOriginal.get(h) || h);
+      }
+
+      function extractExpYears(text){
+        const t = norm(text);
+        const m1 = t.match(/\b(\d{1,2})\s*(tahun|thn)\s*(pengalaman|experience)\b/);
+        if(m1){
+          const n = parseInt(m1[1],10);
+          if(n>=0 && n<=40) return n;
+        }
+        return null;
+      }
+
+      function extractWorkLocations(text){
+        const low = norm(text);
+        const hasExp = ["pengalaman kerja","work experience","experience","riwayat pekerjaan","employment"]
+          .some(m => low.includes(m));
+        const areaHits = bestAreaMatchesFromText(text);
+        return { locations: areaHits.slice(0, hasExp ? 4 : 3), hits: areaHits };
+      }
+
+      function topTokensBySections(text){
+        const lines = String(text||"").split("\n").map(l=>l.trim()).filter(Boolean);
+        const skillLines = [];
+        const achLines = [];
+
+        const skillKeys = ["skill","keahlian","kompetensi","tools","software","kemampuan","technical","hard skill","soft skill"];
+        const achKeys = ["achievement","pencapaian","award","penghargaan","sertifikat","certification","sertifikasi","prestasi","accomplishment"];
+
+        for(const ln of lines){
+          const low = ln.toLowerCase();
+          if(skillKeys.some(k => low.includes(k))) skillLines.push(ln);
+          if(achKeys.some(k => low.includes(k))) achLines.push(ln);
+        }
+
+        const allTokens = tokenize(text);
+        const freq = new Map();
+        for(const t of allTokens){ freq.set(t, (freq.get(t)||0) + 1); }
+
+        const best = [...freq.entries()]
+          .filter(([k,v]) => k.length>=3 && v>=2)
+          .sort((a,b)=>b[1]-a[1])
+          .slice(0, 80)
+          .map(x=>x[0]);
+
+        const skillTok = uniq(tokenize(skillLines.join(" "))).slice(0, 60);
+        const achTok = uniq(tokenize(achLines.join(" "))).slice(0, 60);
+
+        return {
+          cvTokens: uniq(best),
+          skillTokens: skillTok,
+          achievementTokens: achTok
+        };
+      }
+
+      function deriveInsights(text){
+        const name = extractName(text);
+        const phone = extractPhone(text);
+
+        const birthYear = extractBirthYear(text);
+        const age = birthYear ? (currentYear() - birthYear) : null;
+        const edu = extractEducation(text);
+        const major = extractMajor(text);
+        const addressLine = extractAddressLine(text);
+        const expYears = extractExpYears(text);
+
+        const locFromAddr = addressLine ? bestAreaMatchesFromText(addressLine) : [];
+        const work = extractWorkLocations(text);
+
+        const allLoc = [];
+        const add = (x) => { if(x && !allLoc.includes(x)) allLoc.push(x); };
+        locFromAddr.forEach(add);
+        work.locations.forEach(add);
+        bestAreaMatchesFromText(text).slice(0,4).forEach(add);
+
+        const sec = topTokensBySections(text);
+
+        const experiences = extractExperienceEntries(text);
+        const expTotalMonths = calcTotalMonths(experiences);
+        const lastExperience = pickLastExperience(experiences);
+
+        const jobTitleTokens = uniq(tokenize(experiences.map(e => e.title).join(" "))).slice(0, 40);
+
+        return {
+          name, phone,
+          birthYear, age, edu, major, addressLine,
+          locations: allLoc.slice(0, 6),
+          workLocationHits: work.hits.slice(0, 10),
+          expYears,
+          expTotalMonths,
+          lastExperience,
+          experiences,
+          jobTitleTokens,
+          skillTokens: sec.skillTokens,
+          achievementTokens: sec.achievementTokens,
+          cvTokens: sec.cvTokens
+        };
+      }
+
+      function renderInsights(ins){
+        const tags = [];
+
+        if(ins.name) tags.push(`Nama: ${ins.name}`);
+        if(ins.phone) tags.push(`No HP: ${ins.phone}`);
+        if(ins.birthYear) tags.push(`Tahun lahir: ${ins.birthYear}`);
+        if(ins.age) tags.push(`Usia estimasi: ${ins.age}`);
+        if(ins.edu) tags.push(`Pendidikan: ${ins.edu}`);
+        if(ins.major) tags.push(`Jurusan/major: ${ins.major}`);
+        if(ins.expTotalMonths != null) tags.push(`Total durasi pengalaman: ~${Math.round(ins.expTotalMonths/12*10)/10} tahun`);
+        else if(ins.expYears != null) tags.push(`Indikasi pengalaman (estimasi): ~${ins.expYears} tahun`);
+        if(ins.lastExperience?.title) tags.push(`Pengalaman terakhir: ${ins.lastExperience.title}`);
+
+        if(ins.locations?.length) tags.push(`Lokasi terdeteksi: ${ins.locations.join(", ")}`);
+
+        const skillPreview = (ins.skillTokens||[]).slice(0, 8);
+        if(skillPreview.length) tags.push(`Skill terdeteksi: ${skillPreview.join(", ")}${(ins.skillTokens.length>8)?"…":""}`);
+
+        insightTags.innerHTML = tags.length
+          ? tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join("")
+          : `<span class="tag">Belum ada insight (parse CV dulu)</span>`;
+
+        const parsingScore = computeCvParsingPortion(ins, cvText.value || "");
+        insightScore.textContent = `${parsingScore.pct}%`;
+
+        insPill.innerHTML = isValidCV(ins)
+          ? `CV: <b class="ok">valid</b>`
+          : `CV: <b class="bad">invalid</b>`;
+
+        insightRaw.innerHTML = `
+          <div style="margin-top:6px; line-height:1.6;">
+            <b>Breakdown Parsing CV:</b><br/>
+            1. Data Pribadi: ${parsingScore.breakdownPct.dataPribadi}%<br/>
+            2. Format & Keterbacaan: ${parsingScore.breakdownPct.format}%<br/>
+            3. Domisili / Area Match: ${parsingScore.breakdownPct.domisili}%<br/>
+            4. Pendidikan: ${parsingScore.breakdownPct.pendidikan}%<br/>
+            5. Pengalaman Kerja: ${parsingScore.breakdownPct.pengalaman}%<br/>
+            6. Role / Job Title Match: ${parsingScore.breakdownPct.roleMatch}%<br/>
+            7. Skill & Tools: ${parsingScore.breakdownPct.skill}%<br/>
+            8. Critical Point Match: ${parsingScore.breakdownPct.criticalPoint}%<br/>
+            9. Requirement Fit: ${parsingScore.breakdownPct.requirement}%<br/>
+            10. Konsistensi & Kualitas: ${parsingScore.breakdownPct.konsistensi}%<br/>
+            ${(ins.workLocationHits?.length) ? `<span style="display:inline-block;margin-top:6px;">Lokasi (raw hit): ${escapeHtml(ins.workLocationHits.join(" | "))}</span>` : ""}
+          </div>
+        `;
+
+        updateStorySummary();
+      }
+
+      // ========= AUTO-FILL critical points from CV =========
+      function pickBestAreaFromInsights(ins){
+        if(!ins.locations || !ins.locations.length) return "";
+        const options = new Set([...areaSel.options].map(o => norm(o.value)).filter(Boolean));
+        for(const loc of ins.locations){
+          if(options.has(norm(loc))) return loc;
+        }
+        return ins.locations[0] || "";
+      }
+
+      function applyAutoFillFromCV(){
+        if(cvInsights.age && !ageEl.value) ageEl.value = String(cvInsights.age);
+        if(cvInsights.edu && !eduEl.value) eduEl.value = cvInsights.edu;
+
+        const bestArea = pickBestAreaFromInsights(cvInsights);
+        if(bestArea && !areaSel.value){
+          areaSel.value = bestArea;
+          rebuildParentByArea();
+        }
+      }
+
+      btnAutofill.addEventListener("click", () => {
+        applyAutoFillFromCV();
+        setStatus("critical points tersinkron dari CV", "ok");
+        maybeEnableRecommend();
+      });
+
+      // ========= TOP 5 INSIGHT (LEFT) =========
+      function cvPoolTextForInsight(){
+        const titles = (cvInsights.jobTitleTokens||[]).join(" ");
+        const bullets = (cvInsights.experiences||[])
+          .flatMap(e => (e.bullets||[]))
+          .join(" ");
+        const skills = (cvInsights.skillTokens||[]).join(" ");
+        const base = (cvText.value || "");
+        return `${base} ${titles} ${bullets} ${skills}`.trim();
+      }
+
+      async function buildTop5FromCV(){
+        if(!cvText.value.trim()) return;
+        if(!isValidCV(cvInsights)) return;
+
+        skelInsight.style.display = "block";
+        cvTopResults.innerHTML = "";
+        cvTopPill.innerHTML = `Top 5: <b class="warn">…</b>`;
+        CV_AI_TOP5 = [];
+
+        await new Promise(r => setTimeout(r, 30));
+
+        const detectedEdu = cvInsights.edu || "";
+        const detectedArea = pickBestAreaFromInsights(cvInsights) || "";
+        const lastExp = cvInsights.lastExperience?.title || "";
+
+        const poolText = cvPoolTextForInsight();
+        const poolTokens = new Set(uniq(tokenize(poolText)));
+
+        const ranked = AI_JOB_BANK
+          .map(role => {
+            const r = scoreAIJobFromCV(role, poolTokens);
+            return { role, score: r.score, hits: r.hits };
+          })
+          .sort((a,b)=>b.score-a.score)
+          .slice(0, 5);
+
+        CV_AI_TOP5 = ranked;
+
+        skelInsight.style.display = "none";
+        cvTopPill.innerHTML = `Top 5: <b class="ok">${ranked.length}</b>`;
+
+        cvTopResults.innerHTML = ranked.map((it, idx) => {
+          const why = [];
+          if(lastExp) why.push(`Basis pengalaman: last role “${lastExp}”`);
+          if(detectedArea) why.push(`Area kandidat: ${detectedArea} (dari CV)`);
+          if(detectedEdu) why.push(`Pendidikan: ${detectedEdu} (informasi, bukan penentu utama)`);
+          if(cvInsights.expTotalMonths != null) why.push(`Total pengalaman: ~${Math.round(cvInsights.expTotalMonths/12*10)/10} tahun`);
+          if(it.hits?.length) why.push(`Keyword match: ${it.hits.slice(0,4).join(", ")}${it.hits.length>4?"…":""}`);
+          if(!it.hits?.length) why.push(`Match berbasis pola umum CV (keyword minim)`);
+
+          return `
+            <div class="box" style="padding:10px; margin:0;">
+              <div class="rankRow">
+                <div>
+                  <div class="rankTitle">#${idx+1} • ${escapeHtml(it.role.title)}</div>
+                  <div class="rankMeta">${escapeHtml(it.role.parent || "General")} • AI-generated</div>
+                </div>
+                <div class="tinyScore">${it.score}%</div>
+              </div>
+              <div class="bar" style="margin-top:8px;"><div style="width:${Math.max(0, Math.min(100, it.score))}%"></div></div>
+              <ul class="storyBullets" style="margin-top:10px;">
+                ${why.slice(0,4).map(x => `<li>${escapeHtml(x)}</li>`).join("")}
+              </ul>
+            </div>
+          `;
+        }).join("");
+
+        updateStorySummary();
+      }
+
+      // ========= Story Summary =========
+      function confidenceBadge(top1Score){
+        if(top1Score >= 72) return { cls:"ok", txt:"Confidence: High" };
+        if(top1Score >= 55) return { cls:"warn", txt:"Confidence: Medium" };
+        return { cls:"warn", txt:"Confidence: Low" };
+      }
+
+      function analysisByCharacter(ins){
+        const entries = ins.experiences || [];
+        const totalMonths = ins.expTotalMonths;
+
+        if(!entries.length || !totalMonths){
+          return {
+            headline: "Analisa 2 — Karakter (Risk Kutu Lompat)",
+            body: `Durasi per pekerjaan tidak terbaca jelas, sehingga risk tidak bisa dihitung. Jika CV berupa scan, coba aktifkan <b>OCR Mode</b>.`
+          };
+        }
+
+        const risk = riskFromTenure(entries, totalMonths);
+
+        const topDur = [...entries]
+          .sort((a,b)=>(b.months||0)-(a.months||0))
+          .slice(0, 3)
+          .map(e => `${escapeHtml(e.title || "Role")} • ${escapeHtml(formatDurationMonths(e.months||0))}`)
+          .join("<br/>");
+
+        return {
+          headline: "Analisa 2 — Karakter (Risk Kutu Lompat)",
+          body: `
+            <div style="margin-top:6px"><b class="${risk.cls}">${escapeHtml(risk.level)}</b> — ${escapeHtml(risk.text)}</div>
+            <div style="margin-top:8px; color:rgba(234,240,255,.75)">Durasi pengalaman terpanjang (top 3):<br/>${topDur || "—"}</div>
+          `
+        };
+      }
+
+      function buildStorySummary(ins){
+        if(!cvText.value.trim()){
+          return `<div class="hint">Upload & Parse dokumen dulu. CV valid jika terdeteksi <b>Nama + Nomor HP</b>.</div>`;
+        }
+
+        if(!isValidCV(ins)){
+          return `
+            <div class="notice">Dokumen terdeteksi bukan CV karena <b>Nama</b> atau <b>Nomor HP</b> tidak ditemukan. Aktifkan OCR jika dokumen scan.</div>
+            <div class="hint">Rule validasi: harus ada <b>Nama + Nomor HP</b> agar analisa bisa muncul.</div>
+          `;
+        }
+
+        const top1Score = CV_AI_TOP5?.[0]?.score ?? 0;
+        const badge = confidenceBadge(top1Score);
+
+        const last = ins.lastExperience;
+        const lastStr = last
+          ? `${escapeHtml(last.title || "—")}${last.company ? ` • ${escapeHtml(last.company)}` : ""}`
+          : "—";
+        const totalDur = ins.expTotalMonths != null
+          ? formatDurationMonths(ins.expTotalMonths)
+          : (ins.expYears != null ? `~${ins.expYears} tahun (estimasi)` : "—");
+
+        const a2 = analysisByCharacter(ins);
+
+        return `
+          <div class="storyCard">
+            <div class="storyHead">
+              <div>
+                <div class="storyTitle" style="margin:0">Auto Detect Summary</div>
+                <div class="storySub">Ringkasan recruiter-grade (experience-first).</div>
+              </div>
+              <span class="badge ${badge.cls}">${escapeHtml(badge.txt)}</span>
+            </div>
+
+            <div class="storyTitle">Informasi Pribadi</div>
+            <ul class="storyBullets">
+              <li><b>Nama</b> • ${escapeHtml(ins.name || "—")}</li>
+              <li><b>Usia</b> • ${escapeHtml(ins.age != null ? String(ins.age) : "—")}</li>
+              <li><b>Nomor HP</b> • ${escapeHtml(ins.phone || "—")}</li>
+              <li><b>Pendidikan terakhir</b> • ${escapeHtml(ins.edu || "—")}</li>
+              <li><b>Pengalaman kerja terakhir</b> • ${lastStr}</li>
+              <li><b>Total durasi pengalaman</b> • ${escapeHtml(totalDur)}</li>
+            </ul>
+
+            <div class="sep"></div>
+            <div class="storyTitle">${escapeHtml(a2.headline)}</div>
+            ${a2.body}
+
+            <div class="sep"></div>
+            <div class="storyTitle">Saran Job Relevance (Top 3)</div>
+            <div class="results" style="gap:8px;">
+              ${(CV_AI_TOP5||[]).slice(0,3).map((it, idx) => `
+                <div class="box" style="padding:10px; margin:0; border-radius:12px;">
+                  <div class="rankRow">
+                    <div>
+                      <div class="rankTitle">#${idx+1} • ${escapeHtml(it.role.title)}</div>
+                      <div class="rankMeta">${escapeHtml(it.role.parent || "General")} • experience-first</div>
+                    </div>
+                    <div class="tinyScore">${it.score}%</div>
+                  </div>
+                  <div class="jobMeta" style="margin-top:6px;">${escapeHtml((it.hits||[]).slice(0,4).join(", ") || "reasoning: experience/keyword pattern")}</div>
+                  <div class="bar" style="margin-top:8px;"><div style="width:${Math.max(0, Math.min(100, it.score))}%"></div></div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="hint">Catatan: parsing CV berbasis heuristik. Jika dokumen hasil scan, nyalakan <b>OCR Mode</b>.</div>
+          </div>
+        `;
+      }
+
+      function updateStorySummary(){
+        storySummaryEl.innerHTML = buildStorySummary(cvInsights);
+      }
+
+      // ========= CV Match summary (right side) =========
+      function scoreCvMatch(inputs){
+        const t = norm(inputs.cvText || "");
+        const inputAge = inputs.age ? parseInt(inputs.age,10) : null;
+
+        let ageScore = 0;
+        if(inputAge){
+          if(cvInsights.age){
+            const diff = Math.abs(cvInsights.age - inputAge);
+            ageScore = diff===0 ? 1 : (diff<=1 ? 0.7 : (diff<=2 ? 0.4 : 0));
+          } else ageScore = 0.4;
+        }
+
+        let eduScore = 0;
+        if(inputs.edu){
+          const cvEdu = cvInsights.edu || extractEducation(t);
+          eduScore = cvEdu ? (eduRank(cvEdu) >= eduRank(inputs.edu) ? 1 : 0) : 0.2;
+        }
+
+        let locScore = 0;
+        if(inputs.area){
+          const areaN = norm(inputs.area);
+          if(t.includes(areaN) || (cvInsights.locations||[]).map(norm).includes(areaN)) locScore = 1;
+        }
+
+        let specScore = 0;
+        if((inputs.specList||[]).length){
+          const q = norm((inputs.specList||[]).join(" "));
+          const fuse = new Fuse([{ text: t }], { keys:["text"], threshold:0.38, includeScore:true });
+          const r = fuse.search(q);
+          specScore = (r.length && r[0].score <= 0.38) ? 1 : (t.includes(q) ? 1 : 0.25);
+        }
+
+        const totalW = (inputAge?25:0) + (inputs.edu?25:0) + (inputs.area?20:0) + ((inputs.specList||[]).length?30:0);
+        if(totalW === 0) return { score: 0.35, pct: 35, detail:{age:0,edu:0,loc:0,spec:0} };
+
+        const raw =
+          ageScore*(inputAge?25:0) +
+          eduScore*(inputs.edu?25:0) +
+          locScore*(inputs.area?20:0) +
+          specScore*((inputs.specList||[]).length?30:0);
+
+        const s = raw/totalW;
+        return { score:s, pct:Math.round(s*100), detail:{age:ageScore,edu:eduScore,loc:locScore,spec:specScore} };
+      }
+
+      function scoreAreaMatch(area, job){
+        const a = norm(area);
+        if(!a) return 0.35;
+        if(job._areaN === a) return 1;
+        return 0;
+      }
+
+      function cvJobdescPoolText(){
+        const titles = (cvInsights.jobTitleTokens||[]).join(" ");
+        const bullets = (cvInsights.experiences||[])
+          .flatMap(e => (e.bullets||[]))
+          .join(" ");
+        const skills = (cvInsights.skillTokens||[]).join(" ");
+        const base = (cvText.value || "");
+        return `${base} ${titles} ${bullets} ${skills}`.trim();
+      }
+
+      // ========= fuzzy requirement/cp =========
+      function fuzzyScoreTextAgainstPool(poolText, phrases, tokens){
+        const pool = norm(poolText || "");
+        if(!pool) return 0;
+
+        let phraseHit = 0;
+        if((phrases||[]).length){
+          const fuse = new Fuse([{ text: pool }], { keys:["text"], threshold:0.35, includeScore:true });
+          for(const ph of (phrases||[])){
+            const q = norm(ph);
+            if(!q) continue;
+            const r = fuse.search(q);
+            if(r.length && r[0].score <= 0.35) phraseHit++;
+            else if(pool.includes(q)) phraseHit++;
+          }
+        }
+        const phraseScore = (phrases||[]).length ? Math.min(1, (phraseHit/(phrases||[]).length)*1.2) : 0.35;
+
+        const poolTokens = new Set(uniq(tokenize(pool)));
+        let overlap = 0;
+        for(const t of (tokens||[])){
+          if(poolTokens.has(t)) overlap++;
+        }
+        const tokenScore = (tokens||[]).length ? Math.min(1, (overlap/(tokens||[]).length)*1.35) : 0.35;
+
+        return (0.60*phraseScore) + (0.40*tokenScore);
+      }
+
+      function scoreRequirementMatch(poolText, job){
+        return fuzzyScoreTextAgainstPool(poolText, job.reqPhrases, job.reqTokens);
+      }
+
+      function scoreCriticalPointMatch(poolText, job){
+        return fuzzyScoreTextAgainstPool(poolText, job.cpPhrases, job.cpTokens);
+      }
+
+      function scoreSkillBoost(poolText, specList){
+        const skills = (specList||[]).map(s => norm(s)).filter(Boolean);
+        if(!skills.length) return 0.35;
+
+        const pool = norm(poolText || "");
+        if(!pool) return 0.2;
+
+        let hit = 0;
+        for(const s of skills){
+          if(pool.includes(s)) hit++;
+        }
+        const ratio = hit / skills.length;
+        return Math.max(0, Math.min(1, 0.30 + ratio*0.70));
+      }
+
+      function buildWhyFit_Critical(it, inputs){
+        const job = it.job;
+        const why = [];
+
+        why.push(`Area cocok: "${inputs.area}" → job di "${job.area}".`);
+        why.push(`Job Parent cocok: "${inputs.parent}" → "${job.jobParent}".`);
+
+        if(job.minEdu){
+          why.push(`Min pendidikan job: ${job.minEdu}. Kandidat: ${inputs.edu || cvInsights.edu || "-"} (rule: kandidat >= min).`);
+        }
+
+        if(job.criticalPoint){
+          why.push(`Critical Point job: ${job.criticalPoint.slice(0,120)}${job.criticalPoint.length>120?"…":""}`);
+        }
+        if(job.requirement){
+          why.push(`Requirement job: ${job.requirement.slice(0,120)}${job.requirement.length>120?"…":""}`);
+        }
+
+        if(it.qualHits?.length){
+          why.push(`Evidence match (token): ${it.qualHits.slice(0,8).join(", ")}.`);
+        }
+
+        if((inputs.specList||[]).length){
+          why.push(`Skill input dipakai untuk boost: ${inputs.specList.slice(0,5).join(", ")}.`);
+        }
+
+        return why.slice(0, 6);
+      }
+
+      function renderNoMatch(){
+        resultsEl.innerHTML = `<div class="notice">Tidak ada yang cocok untuk area & job parent ini. Coba pilih area lain / parent lain.</div>`;
+      }
+
+      function renderResults(ranked, inputs){
+        resultsEl.innerHTML = "";
+
+        const cvMatch = scoreCvMatch(inputs);
+        const sum = document.createElement("div");
+        sum.className = "box";
+        sum.innerHTML = `
+          <div class="jobTop">
+            <div>
+              <div class="jobTitle">Ringkasan CV Match</div>
+              <div class="jobMeta">Validasi critical points terhadap isi CV.</div>
+            </div>
+            <div class="score">${cvMatch.pct}%</div>
+          </div>
+          <div class="bar"><div style="width:${Math.max(0, Math.min(100, cvMatch.pct))}%"></div></div>
+          <div class="tagRow" style="margin-top:10px">
+            <span class="tag">Usia evid: ${Math.round((cvMatch.detail.age||0)*100)}%</span>
+            <span class="tag">Edu evid: ${Math.round((cvMatch.detail.edu||0)*100)}%</span>
+            <span class="tag">Lok evid: ${Math.round((cvMatch.detail.loc||0)*100)}%</span>
+            <span class="tag">Spec evid: ${Math.round((cvMatch.detail.spec||0)*100)}%</span>
+          </div>
+        `;
+        resultsEl.appendChild(sum);
+
+        ranked.slice(0,5).forEach((it, idx) => {
+          const why = buildWhyFit_Critical(it, inputs);
+
+          const box = document.createElement("div");
+          box.className = "box";
+          box.innerHTML = `
+            <div class="jobTop">
+              <div>
+                <div class="jobTitle">#${idx+1} • ${escapeHtml(it.job.jobName)}</div>
+                <div class="jobMeta">
+                  <div><b>Area:</b> ${escapeHtml(it.job.area || "-")}</div>
+                  <div><b>Job Parent:</b> ${escapeHtml(it.job.jobParent || "-")}</div>
+                </div>
+              </div>
+              <div class="score">${it.score}%</div>
+            </div>
+
+            <div class="bar"><div style="width:${Math.max(0, Math.min(100, it.score))}%"></div></div>
+
+            <div class="tagRow" style="margin-top:10px">
+              ${(it.qualHits||[]).slice(0,8).map(h => `<span class="tag">Hit: ${escapeHtml(h)}</span>`).join("")}
+            </div>
+
+            <ul class="reason">
+              ${why.map(x => `<li>${escapeHtml(x)}</li>`).join("")}
+            </ul>
+          `;
+          resultsEl.appendChild(box);
+        });
+      }
+
+      // ========= Recommend (critical points) =========
+      btnRecommend.addEventListener("click", () => {
+        const specList = parseSkillList(specEl.value);
+        if(String(specEl.value||"").split(/[,|\n]+/g).filter(x=>x.trim()).length > 5){
+          setStatus("Skill > 5 (dipakai 5 pertama)", "warn");
+        }
+
+        const inputs = {
+          age: ageEl.value ? parseInt(ageEl.value,10) : null,
+          edu: eduEl.value || "",
+          area: areaSel.value || "",
+          parent: parentSel.value || "",
+          job: jobSel.value || "",
+          specList,
+          cvText: (cvText.value || "")
+        };
+
+        if(!inputs.cvText.trim()){
+          setStatus("CV belum di-parse", "bad");
+          return;
+        }
+        if(!isValidCV(cvInsights)){
+          setStatus("dokumen bukan CV", "bad");
+          showModal({
+            title: "Dokumen bukan CV",
+            sub: "Nama + Nomor HP wajib terdeteksi",
+            body: `
+              Dokumen yang diunggah <b>bukan berupa CV</b> karena sistem tidak menemukan <b>Nama</b> atau <b>Nomor HP</b>.<br/><br/>
+              <b>Saran:</b> jika dokumen hasil scan/foto, aktifkan <b>OCR Mode</b> lalu parse ulang.
+            `
+          });
+          return;
+        }
+        if(!inputs.area || !inputs.parent){
+          setStatus("pilih area + job parent", "bad");
+          return;
+        }
+
+        const candidateEdu = inputs.edu || cvInsights.edu || "";
+        const areaN = norm(inputs.area);
+        const parentN = norm(inputs.parent);
+        const jobN = norm(inputs.job);
+
+        let pool = JOBS.filter(j => j._areaN === areaN && j._parentN === parentN);
+        if(jobN) pool = pool.filter(j => j._jobN === jobN);
+
+        if(candidateEdu){
+          pool = pool.filter(j => !j.minEdu || (eduRank(candidateEdu) >= eduRank(j.minEdu)));
+        }
+
+        if(!pool.length){
+          renderNoMatch();
+          setStatus("tidak ada match", "warn");
+          return;
+        }
+
+        const poolText = cvJobdescPoolText();
+        const joined = joinedSpec(inputs);
+
+        const ranked = pool.map(job => {
+          const req = scoreRequirementMatch(`${poolText} ${joined}`, job);
+          const cp  = scoreCriticalPointMatch(`${poolText} ${joined}`, job);
+          const area = scoreAreaMatch(inputs.area, job);
+          const skill = scoreSkillBoost(poolText, inputs.specList);
+
+          const final = (MIX.REQ*req) + (MIX.CP*cp) + (MIX.AREA*area) + (MIX.SKILL*skill);
+          const scorePct = Math.round(final * 100);
+
+          const poolTokens = new Set(uniq(tokenize(`${poolText} ${joined}`)));
+          const evidenceTokens = uniq([...(job.reqTokens||[]), ...(job.cpTokens||[])]);
+          const hits = evidenceTokens.filter(t => poolTokens.has(t)).slice(0, 12);
+
+          return { job, score: scorePct, qualHits: hits };
+        }).sort((a,b)=>b.score-a.score);
+
+        renderResults(ranked, inputs);
+        setStatus("top 5 dibuat", "ok");
+      });
+
+      // ========= PARSE CV =========
+      btnParse.addEventListener("click", async () => {
+        const file = fileInput.files?.[0];
+        if(!file) return;
+
+        resultsEl.innerHTML = "";
+        cvTopResults.innerHTML = "";
+        skel.style.display = "block";
+        skelInsight.style.display = "block";
+        setStatus("parsing…", "warn");
+
+        try{
+          const text = await extractText(file, { ocr: ocrMode.checked });
+          cvText.value = (text || "").trim();
+
+          cvInsights = deriveInsights(cvText.value);
+          renderInsights(cvInsights);
+
+          if(!isValidCV(cvInsights)){
+            setStatus("dokumen bukan CV", "bad");
+            btnAutofill.disabled = true;
+            btnRecommend.disabled = true;
+
+            const hintOCR = (!ocrMode.checked && cvText.value.trim().length < 450)
+              ? `<br/><br/>Terlihat teks minim. Jika dokumen scan/foto, aktifkan <b>OCR Mode</b> lalu parse ulang.`
+              : "";
+
+            showModal({
+              title: "Dokumen yang diunggah bukan berupa CV",
+              sub: "Nama + Nomor HP wajib terdeteksi",
+              body: `
+                Sistem tidak menemukan salah satu dari: <b>Nama</b> atau <b>Nomor HP</b>.<br/>
+                Maka dokumen dianggap <b>bukan CV</b> dan analisa tidak dijalankan.${hintOCR}
+              `
+            });
+
+            CV_AI_TOP5 = [];
+            cvTopResults.innerHTML = "";
+            cvTopPill.innerHTML = `Top 5: <b class="warn">-</b>`;
+            updateStorySummary();
+            return;
+          }
+
+          applyAutoFillFromCV();
+          btnAutofill.disabled = false;
+
+          maybeEnableRecommend();
+          await buildTop5FromCV();
+
+          setStatus("parse selesai", "ok");
+        }catch(e){
+          console.error(e);
+          setStatus("parse gagal (cek console)", "bad");
+          showModal({
+            title: "Parse gagal",
+            sub: "Cek file / format / console",
+            body: `Error: <b>${escapeHtml(String(e?.message || e))}</b>`
+          });
+          cvText.value = "";
+          resetInsightsUI();
+          btnAutofill.disabled = true;
+          btnRecommend.disabled = true;
+        }finally{
+          skel.style.display = "none";
+          skelInsight.style.display = "none";
+          updateStorySummary();
+        }
+      });
+
+      // ========= init =========
+      setStatus("loading…", "warn");
+      await loadJobsFromCsv();
+      setStatus("init", "warn");
+      updateStorySummary();
+    })();
+  </script>
+</body>
+</html>
