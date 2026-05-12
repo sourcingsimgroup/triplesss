@@ -18,23 +18,23 @@
 
   <style>
     :root{
-      --bg:#f7f8fa;
-      --panel:rgba(255,255,255,.06);
-      --panel2:rgba(255,255,255,.08);
-      --stroke:rgba(255,255,255,.10);
+      --bg:#f6fbff;
+      --panel:rgba(255,255,255,.86);
+      --panel2:rgba(255,255,255,.96);
+      --stroke:rgba(14,165,233,.20);
 
-      --ink:#eaf0ff;
-      --muted:rgba(234,240,255,.72);
-      --muted2:rgba(234,240,255,.58);
+      --ink:#0f2942;
+      --muted:rgba(15,41,66,.72);
+      --muted2:rgba(15,41,66,.56);
 
-      --gold:#d4af37;
-      --gold2:#b9911b;
+      --gold:#38bdf8;
+      --gold2:#0284c7;
 
-      --ok:#38c172;
-      --warn:#f6c343;
-      --bad:#ff6b6b;
+      --ok:#16a34a;
+      --warn:#f59e0b;
+      --bad:#ef4444;
 
-      --shadow: 0 12px 40px rgba(0,0,0,.35);
+      --shadow: 0 16px 45px rgba(14,116,144,.12);
       --radius: 18px;
     }
 
@@ -544,6 +544,160 @@
       justify-content:flex-end;
       flex-wrap:wrap;
     }
+
+
+    /* =========================================================
+       LIGHT SKY BLUE THEME OVERRIDE
+       Catatan: hanya mengubah nuansa visual. Struktur HTML dan logic JS tetap sama.
+       ========================================================= */
+    body{
+      color:var(--ink) !important;
+      background:
+        radial-gradient(1000px 520px at 8% -8%, rgba(186,230,253,.85), transparent 62%),
+        radial-gradient(900px 520px at 92% 0%, rgba(125,211,252,.52), transparent 60%),
+        radial-gradient(820px 620px at 50% 110%, rgba(224,242,254,.95), transparent 65%),
+        linear-gradient(180deg, #ffffff 0%, #f6fbff 48%, #eaf8ff 100%) !important;
+    }
+
+    .brand .title,
+    .cardHead .h,
+    .boxTitle .t,
+    .jobTitle,
+    .rankTitle,
+    .storyTitle,
+    .metric .v,
+    .pill b{
+      color:#0f2942 !important;
+    }
+
+    .card,
+    .modal{
+      background:linear-gradient(180deg, rgba(255,255,255,.96), rgba(240,249,255,.90)) !important;
+      border-color:rgba(14,165,233,.20) !important;
+      box-shadow:0 16px 45px rgba(14,116,144,.12) !important;
+    }
+
+    .cardHead,
+    .modalH,
+    .modalF{
+      border-color:rgba(14,165,233,.18) !important;
+      background:linear-gradient(180deg, rgba(255,255,255,.68), rgba(240,249,255,.52)) !important;
+    }
+
+    .pill,
+    .box,
+    .metric,
+    .storyCard,
+    .skel,
+    .score,
+    .tinyScore{
+      background:rgba(255,255,255,.76) !important;
+      border-color:rgba(14,165,233,.18) !important;
+      box-shadow:0 10px 30px rgba(14,116,144,.08) !important;
+      color:#0f2942 !important;
+    }
+
+    .tag,
+    .badge{
+      color:#075985 !important;
+      background:rgba(224,242,254,.88) !important;
+      border-color:rgba(14,165,233,.20) !important;
+    }
+
+    input[type="file"],
+    .toggle,
+    input.inp,
+    select.sel,
+    textarea.ta{
+      background:rgba(255,255,255,.92) !important;
+      border-color:rgba(14,165,233,.24) !important;
+      color:#0f2942 !important;
+      box-shadow:0 8px 24px rgba(14,116,144,.06) !important;
+    }
+
+    input.inp::placeholder,
+    textarea.ta::placeholder{
+      color:rgba(15,41,66,.42) !important;
+    }
+
+    select.sel option{
+      background:#ffffff !important;
+      color:#0f2942 !important;
+    }
+
+    .btn{
+      color:#ffffff !important;
+      background:linear-gradient(180deg, #38bdf8, #0284c7) !important;
+      box-shadow:0 12px 24px rgba(2,132,199,.22) !important;
+    }
+
+    .btn.secondary{
+      color:#075985 !important;
+      background:linear-gradient(180deg, #ffffff, #e0f2fe) !important;
+      border:1px solid rgba(14,165,233,.24) !important;
+      box-shadow:0 10px 22px rgba(14,116,144,.08) !important;
+    }
+
+    .btn.danger{
+      color:#ffffff !important;
+      background:linear-gradient(180deg, #fb7185, #ef4444) !important;
+      border:1px solid rgba(239,68,68,.25) !important;
+      box-shadow:0 10px 22px rgba(239,68,68,.13) !important;
+    }
+
+    .bar{
+      background:rgba(224,242,254,.90) !important;
+      border-color:rgba(14,165,233,.18) !important;
+    }
+
+    .bar > div{
+      background:linear-gradient(90deg, #38bdf8, #0ea5e9, #0284c7) !important;
+    }
+
+    .notice{
+      color:#7f1d1d !important;
+      background:rgba(254,226,226,.88) !important;
+      border-color:rgba(239,68,68,.22) !important;
+    }
+
+    .hint{
+      color:#075985 !important;
+      background:rgba(224,242,254,.76) !important;
+      border-color:rgba(14,165,233,.20) !important;
+    }
+
+    .smallNote,
+    .jobMeta,
+    .rankMeta,
+    .storySub,
+    label.lbl,
+    .cardHead .hint,
+    .modalH .s{
+      color:rgba(15,41,66,.56) !important;
+    }
+
+    ul.reason,
+    ul.storyBullets,
+    .modalB,
+    .metric .v[style],
+    .storyCard *{
+      color:#0f2942 !important;
+    }
+
+    .sep{
+      background:rgba(14,165,233,.16) !important;
+    }
+
+    .modalBack{
+      background:rgba(15,41,66,.32) !important;
+      backdrop-filter:blur(8px);
+    }
+
+    .shimmer{
+      background:linear-gradient(90deg, rgba(224,242,254,.55), rgba(125,211,252,.45), rgba(224,242,254,.55)) !important;
+      background-size:200% 100% !important;
+    }
+
   </style>
 </head>
 
